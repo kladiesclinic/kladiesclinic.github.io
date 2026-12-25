@@ -2,6 +2,22 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8" />
+<script>
+  // 2026-12-26: the questionnaire moved to https://booking.klcs.jp/monshin?src=zoom
+  // (9 pages instead of 31 steps; it saves to the same place, so the staff screen is unchanged).
+  // Reminder and confirmation emails still link here, so pass people on, with their
+  // appointment time when this browser has it. Add ?old=1 to open the old form below.
+  (function () {
+    if (/[?&]old=1/.test(location.search)) return;
+    var h = "";
+    try {
+      var m = location.hash.match(/appt=([^&]+)/);
+      var v = m ? decodeURIComponent(m[1]) : localStorage.getItem("klcs_zoom_appt");
+      if (v) h = "#appt=" + encodeURIComponent(v);
+    } catch (e) {}
+    location.replace("https://booking.klcs.jp/monshin?src=zoom" + h);
+  })();
+</script>
 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
 <title>Pre-Consultation Questionnaire, K Ladies Clinic Shinjuku</title>
 <meta name="description" content="Fill in your medical questionnaire in English before your consultation with K Ladies Clinic Shinjuku." />
