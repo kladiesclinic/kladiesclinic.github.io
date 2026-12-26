@@ -65,6 +65,52 @@ src="https://www.facebook.com/tr?id=27415714044798059&amp;ev=PageView&amp;noscri
   </p>
   <script src="https://assets.calendly.com/assets/external/widget.js" async></script>
   <script>
+    // Which ad did this booking come from? The ad pages (/lp/...) hand over the
+    // click ID and utm_* in the URL. Keep them on this device for 90 days (same
+    // key and rules as booking.klcs.jp), and when Calendly reports a booking,
+    // store them with the booking's ID in our own database. No name or email is
+    // read or sent, and nothing about the ad is passed to Calendly.
+    var AD_KEY = "klcs_ad";
+    var AD_FIELDS = ["gclid", "gbraid", "wbraid", "utm_source", "utm_medium", "utm_campaign"];
+    function readAd() {
+      try {
+        var v = JSON.parse(localStorage.getItem(AD_KEY) || "null");
+        return v && typeof v.at === "number" && Date.now() - v.at < 90 * 864e5 ? v : null;
+      } catch (e) { return null; }
+    }
+    var adNow = (function () {
+      var q = new URLSearchParams(location.search), got = {}, saved = readAd();
+      AD_FIELDS.forEach(function (f) { var v = q.get(f); if (v) got[f] = v.slice(0, 300); });
+      var click = function (v) { return v && (v.gclid || v.gbraid || v.wbraid); };
+      if (!click(got) && !got.utm_source) return saved;
+      // A visit without a click ID must not wipe a real ad click we already have
+      if (!click(got) && click(saved)) return saved;
+      got.at = Date.now();
+      try { localStorage.setItem(AD_KEY, JSON.stringify(got)); } catch (e) {}
+      return got;
+    })();
+    function logAdBooking(payload) {
+      // Never let a problem here get in the way of the confirmation page
+      try {
+        var uri = payload && payload.invitee && payload.invitee.uri;
+        var id = /\/invitees\/([0-9a-f-]{36})$/.exec(uri || "");
+        if (!adNow || !id) return;
+        var key = "eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6ImRma3lsZXhvenN0ZWNqcGd2bnhnIiwicm9sZSI6ImFub24iLCJpYXQiOjE3ODMzMzAxODAsImV4cCI6MjA5ODkwNjE4MH0.7gtNcTLeiISvEJRCxIaHpOwafbLyTAVnYFE2wvqi8Wc";
+        fetch("https://dfkylexozstecjpgvnxg.supabase.co/rest/v1/rpc/log_ad_conversion", {
+          method: "POST",
+          keepalive: true, // the page changes right after this
+          headers: { apikey: key, Authorization: "Bearer " + key, "Content-Type": "application/json" },
+          body: JSON.stringify({
+            p_kind: "zoom_booking", p_session: id[1],
+            p_gclid: adNow.gclid || null, p_gbraid: adNow.gbraid || null, p_wbraid: adNow.wbraid || null,
+            p_utm_source: adNow.utm_source || null, p_utm_medium: adNow.utm_medium || null,
+            p_utm_campaign: adNow.utm_campaign || null,
+            p_clicked_at: new Date(adNow.at).toISOString()
+          })
+        }).catch(function () {});
+      } catch (e) {}
+    }
+
     // Send patients to our own confirmation page ourselves, instead of letting
     // Calendly redirect. Calendly's free plan puts a "You are leaving Calendly"
     // interstitial in front of anything that navigates away from it, which reads
@@ -74,6 +120,7 @@ src="https://www.facebook.com/tr?id=27415714044798059&amp;ev=PageView&amp;noscri
       if (e.origin !== "https://calendly.com") return;
       var d = e.data;
       if (!d || d.event !== "calendly.event_scheduled") return;
+      logAdBooking(d.payload);
       window.location.href = "booked.html";
     });
   </script>
